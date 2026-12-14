@@ -1,0 +1,70 @@
+name: Build TrigMaster 11 Offline APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 1. Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: 2. Verify Required App Files
+        run: |
+          test -f www/index.html || (echo "ERROR: www/index.html missing!" && exit 1)
+          test -f www/style.css || (echo "ERROR: www/style.css missing!" && exit 1)
+          test -f www/app.js || (echo "ERROR: www/app.js missing!" && exit 1)
+          test -f www/data/ex10_2.js || (echo "ERROR: www/data/ex10_2.js missing!" && exit 1)
+          echo "All required app files verified!"
+
+      - name: 3. Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 4. Setup Java 17 (for Android Gradle Build)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: 5. Bundle Offline KaTeX into www/libs/katex
+        run: |
+          npm init -y
+          npm install --no-save katex@0.16.11
+          mkdir -p www/libs/katex
+          cp node_modules/katex/dist/katex.min.css www/libs/katex/
+          cp node_modules/katex/dist/katex.min.js www/libs/katex/
+          cp node_modules/katex/dist/contrib/auto-render.min.js www/libs/katex/
+          cp -r node_modules/katex/dist/fonts www/libs/katex/
+          ls -la www/libs/katex
+
+      - name: 6. Initialize Capacitor & Android Project
+        run: |
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap init "TrigMaster 11" "com.trigmaster11.ex102" --web-dir www
+          npx cap add android
+          npx cap sync android
+
+      - name: 7. Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: 8. Rename APK
+        run: |
+          mkdir -p release-apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk release-apk/TrigMaster-11-Ex10.2-Offline.apk
+          ls -lh release-apk/
+
+      - name: 9. Publish Downloadable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TrigMaster-11-Ex10.2-Offline-APK
+          path: release-apk/TrigMaster-11-Ex10.2-Offline.apk
+          retention-days: 30
